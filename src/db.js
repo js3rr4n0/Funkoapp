@@ -2,13 +2,23 @@
 
 const { neon } = require('@neondatabase/serverless');
 
-if (!process.env.DATABASE_URL) {
-  console.warn('[db] ADVERTENCIA: DATABASE_URL no está definida. Configúrala en .env o en Vercel.');
-}
-
 // Driver serverless de Neon sobre HTTP (usa fetch/HTTPS). Ideal para Vercel
 // y para entornos donde el puerto 5432 (TCP directo) está bloqueado.
-const sql = neon(process.env.DATABASE_URL);
+//
+// La conexión se crea de forma PEREZOSA: si DATABASE_URL no está definida,
+// no queremos que el módulo lance al importarse (eso tumbaría toda la función
+// serverless). En su lugar, fallamos con un mensaje claro en la primera query.
+let _sql = null;
+
+function getSql() {
+  if (!_sql) {
+    if (!process.env.DATABASE_URL) {
+      throw new Error('DATABASE_URL no está configurada. Añádela en las variables de entorno.');
+    }
+    _sql = neon(process.env.DATABASE_URL);
+  }
+  return _sql;
+}
 
 /**
  * Ejecuta una consulta parametrizada ($1, $2, ...).
@@ -16,8 +26,8 @@ const sql = neon(process.env.DATABASE_URL);
  * NOTA: el driver HTTP admite UNA sola sentencia por llamada.
  */
 async function query(text, params = []) {
-  const rows = await sql.query(text, params);
+  const rows = await getSql().query(text, params);
   return { rows, rowCount: rows.length };
 }
 
-module.exports = { sql, query };
+module.exports = { getSql, query };
