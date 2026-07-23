@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { estimatePrice, identifyFunko, PRICE_MIN, PRICE_MAX, DEFAULT_MODEL } = require('../gemini');
+const { estimatePrice, identifyFunko, PRICE_MIN, PRICE_MAX, DEFAULT_MODEL, modelChain } = require('../gemini');
 const { log } = require('../logger');
 
 const router = express.Router();
@@ -11,6 +11,7 @@ router.get('/config', (req, res) => {
   res.json({
     has_server_key: Boolean(process.env.GEMINI_API_KEY),
     model: DEFAULT_MODEL,
+    models: modelChain(),
     price_min: PRICE_MIN,
     price_max: PRICE_MAX,
   });
@@ -47,6 +48,7 @@ router.post('/price', async (req, res) => {
     const status =
       err.code === 'NO_API_KEY' ? 400 :
       err.code === 'API_ERROR' ? (err.status || 502) :
+      err.code === 'ALL_MODELS_FAILED' ? 503 :
       err.code === 'NETWORK' ? 502 : 500;
     await log({ action: 'ai.estimar_precio', level: 'error', message: err.message, meta: { name: b.name } });
     res.status(status).json({ error: err.message });
@@ -81,6 +83,7 @@ router.post('/identify', async (req, res) => {
     const status =
       err.code === 'NO_API_KEY' ? 400 :
       err.code === 'API_ERROR' ? (err.status || 502) :
+      err.code === 'ALL_MODELS_FAILED' ? 503 :
       err.code === 'NETWORK' ? 502 : 500;
     await log({ action: 'ai.identificar', level: 'error', message: err.message, meta: { name: b.name } });
     res.status(status).json({ error: err.message });

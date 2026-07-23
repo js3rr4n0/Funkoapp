@@ -11,9 +11,34 @@
  * La API key se toma de (en orden): el argumento apiKey -> process.env.GEMINI_API_KEY.
  */
 
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
 const PRICE_MIN = Number(process.env.PRICE_MIN || 5);
 const PRICE_MAX = Number(process.env.PRICE_MAX || 25);
+
+// Cadena de modelos con FALLBACK, ordenada del más básico (más cuota gratis)
+// al más avanzado (último recurso). Si un modelo se agota (429) o falla,
+// se prueba el siguiente automáticamente.
+// Se puede sobreescribir con la variable de entorno GEMINI_MODELS (separados por coma).
+const DEFAULT_MODELS = [
+  'gemini-flash-lite-latest',   // básico y disponible (alias "lite" más reciente)
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-2.0-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-flash-latest',        // el más avanzado: último recurso
+];
+
+function modelChain() {
+  // Solo GEMINI_MODELS (plural, separado por comas) personaliza la cadena.
+  // GEMINI_MODEL (singular) se ignora a propósito para no anular el fallback.
+  const fromEnv = (process.env.GEMINI_MODELS || '')
+    .split(',').map((s) => s.trim()).filter(Boolean);
+  const chain = fromEnv.length ? fromEnv : DEFAULT_MODELS.slice();
+  // Elimina duplicados conservando el orden.
+  return [...new Set(chain)];
+}
+
+// El modelo "por defecto" mostrado es el primero de la cadena (el más básico).
+const DEFAULT_MODEL = modelChain()[0];
 
 function clampPrice(value) {
   const n = Number(value);
@@ -21,23 +46,9 @@ function clampPrice(value) {
   return Math.min(PRICE_MAX, Math.max(PRICE_MIN, Math.round(n * 100) / 100));
 }
 
-/**
- * Llama a Gemini con un prompt (y opcionalmente una imagen) y devuelve el JSON parseado.
- * @param {string} prompt
- * @param {Object} [opts]
- * @param {string} [opts.apiKey]
- * @param {string} [opts.model]
- * @param {{data:string, mimeType:string}} [opts.image] - imagen en base64 (sin prefijo data:)
- */
-async function callGemini(prompt, { apiKey, model, image } = {}) {
-  const key = apiKey || process.env.GEMINI_API_KEY;
-  if (!key) {
-    const err = new Error('Falta la API key de Gemini. Configura GEMINI_API_KEY o envíala desde la interfaz.');
-    err.code = 'NO_API_KEY';
-    throw err;
-  }
-  const usedModel = model || DEFAULT_MODEL;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(usedModel)}:generateContent?key=${encodeURIComponent(key)}`;
+// Un solo intento contra un modelo concreto. Lanza error con .status en fallo HTTP.
+async function attemptGemini(prompt, { key, model, image }) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
 
   const parts = [{ text: prompt }];
   if (image && image.data) {
@@ -65,7 +76,7 @@ async function callGemini(prompt, { apiKey, model, image } = {}) {
   const rawText = await response.text();
 
   if (!response.ok) {
-    let msg = `Gemini respondió con error ${response.status}`;
+    let msg = `error ${response.status}`;
     try {
       const parsed = JSON.parse(rawText);
       if (parsed.error && parsed.error.message) msg += `: ${parsed.error.message}`;
@@ -95,7 +106,56 @@ async function callGemini(prompt, { apiKey, model, image } = {}) {
     else throw new Error('No se pudo interpretar la respuesta JSON de Gemini.');
   }
 
-  return { result, raw: textPart, model: usedModel };
+  return { result, raw: textPart, model };
+}
+
+// ¿El error justifica probar el siguiente modelo de la cadena?
+function isRetriable(err) {
+  const s = err && err.status;
+  return s === 429 || s === 503 || s === 500 || s === 404;
+}
+
+/**
+ * Llama a Gemini recorriendo la cadena de modelos hasta que uno responda.
+ * Si se pasa un modelo explícito en opts.model, solo se usa ese.
+ * @param {string} prompt
+ * @param {Object} [opts]
+ * @param {string} [opts.apiKey]
+ * @param {string} [opts.model]  - fuerza un modelo único (sin fallback)
+ * @param {{data:string, mimeType:string}} [opts.image]
+ */
+async function callGemini(prompt, { apiKey, model, image } = {}) {
+  const key = apiKey || process.env.GEMINI_API_KEY;
+  if (!key) {
+    const err = new Error('Falta la API key de Gemini. Configura GEMINI_API_KEY o envíala desde la interfaz.');
+    err.code = 'NO_API_KEY';
+    throw err;
+  }
+
+  const models = model ? [model] : modelChain();
+  let lastErr = null;
+
+  for (const m of models) {
+    try {
+      const out = await attemptGemini(prompt, { key, model: m, image });
+      out.attempts = models.indexOf(m) + 1;
+      return out;
+    } catch (err) {
+      lastErr = err;
+      if (err.code === 'NO_API_KEY') throw err;
+      if (!isRetriable(err)) throw err; // error definitivo (ej. 400): no seguir probando
+      console.warn(`[gemini] modelo "${m}" falló (${err.message}). Probando el siguiente...`);
+      // continúa con el siguiente modelo de la cadena
+    }
+  }
+
+  // Se agotaron todos los modelos.
+  const e = new Error(
+    `Todos los modelos de Gemini están ocupados o agotados en este momento (${lastErr ? lastErr.message : 'sin respuesta'}). Intenta de nuevo en un minuto.`
+  );
+  e.code = 'ALL_MODELS_FAILED';
+  e.status = lastErr && lastErr.status;
+  throw e;
 }
 
 function descriptorOf(funko) {
@@ -202,4 +262,4 @@ Formato JSON:
   };
 }
 
-module.exports = { estimatePrice, identifyFunko, clampPrice, DEFAULT_MODEL, PRICE_MIN, PRICE_MAX };
+module.exports = { estimatePrice, identifyFunko, clampPrice, modelChain, DEFAULT_MODEL, DEFAULT_MODELS, PRICE_MIN, PRICE_MAX };
