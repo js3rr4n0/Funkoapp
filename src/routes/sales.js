@@ -69,7 +69,7 @@ router.post('/', ah(async (req, res) => {
   const itemsRes = await query(`SELECT * FROM sale_items WHERE sale_id = $1`, [saleId]);
   sale.items = itemsRes.rows;
 
-  log({
+  await log({
     action: 'venta.crear',
     entity: 'venta',
     entity_id: saleId,

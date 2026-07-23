@@ -45,7 +45,7 @@ async function applyMovement(m) {
     const funkoRes = await query('SELECT * FROM funkos WHERE id = $1', [m.funko_id]);
     const funko = funkoRes.rows[0];
 
-    log({
+    await log({
       action: `movimiento.${m.type}`,
       entity: 'funko',
       entity_id: Number(m.funko_id),

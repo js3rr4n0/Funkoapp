@@ -196,7 +196,9 @@ function openFunkoModal(funko) {
   $('#f-price').value = funko?.price ?? 0;
   $('#f-stock').value = funko?.stock ?? 0;
   $('#f-minstock').value = funko?.min_stock ?? 0;
-  $('#f-stock').disabled = !!funko; // el stock de figuras existentes se cambia por Movimientos
+  $('#f-stock').disabled = false;
+  // El campo de stock es editable siempre; al editar, cambiarlo registra un ajuste.
+  $('#f-stock').closest('.field').firstChild.textContent = funko ? 'Stock actual (al cambiarlo se registra un ajuste) ' : 'Stock inicial ';
   $('#ai-result').classList.add('hidden');
   $('#modal-funko').classList.remove('hidden');
 }

@@ -35,7 +35,7 @@ router.post('/price', async (req, res) => {
       { apiKey: b.apiKey, model: b.model }
     );
 
-    log({
+    await log({
       action: 'ai.estimar_precio',
       entity: 'funko',
       message: `Gemini estimó $${result.price} para "${b.name}" (${result.confidence})`,
@@ -48,7 +48,7 @@ router.post('/price', async (req, res) => {
       err.code === 'NO_API_KEY' ? 400 :
       err.code === 'API_ERROR' ? (err.status || 502) :
       err.code === 'NETWORK' ? 502 : 500;
-    log({ action: 'ai.estimar_precio', level: 'error', message: err.message, meta: { name: b.name } });
+    await log({ action: 'ai.estimar_precio', level: 'error', message: err.message, meta: { name: b.name } });
     res.status(status).json({ error: err.message });
   }
 });
@@ -67,7 +67,7 @@ router.post('/identify', async (req, res) => {
       { apiKey: b.apiKey, model: b.model }
     );
 
-    log({
+    await log({
       action: 'ai.identificar',
       entity: 'funko',
       message: `Gemini identificó "${result.name}" (${result.series}) ~ $${result.price}`,
@@ -80,7 +80,7 @@ router.post('/identify', async (req, res) => {
       err.code === 'NO_API_KEY' ? 400 :
       err.code === 'API_ERROR' ? (err.status || 502) :
       err.code === 'NETWORK' ? 502 : 500;
-    log({ action: 'ai.identificar', level: 'error', message: err.message, meta: { name: b.name } });
+    await log({ action: 'ai.identificar', level: 'error', message: err.message, meta: { name: b.name } });
     res.status(status).json({ error: err.message });
   }
 });
