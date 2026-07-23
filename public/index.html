@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FunkoApp POS</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>" />
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <header class="topbar">
+    <div class="brand">🎁 <span>FunkoApp <b>POS</b></span></div>
+    <nav class="tabs">
+      <button class="tab active" data-view="dashboard">Dashboard</button>
+      <button class="tab" data-view="pos">Punto de venta</button>
+      <button class="tab" data-view="inventory">Inventario</button>
+      <button class="tab" data-view="movements">Movimientos</button>
+      <button class="tab" data-view="predictions">Predicciones</button>
+      <button class="tab" data-view="logs">Log</button>
+    </nav>
+  </header>
+
+  <main id="app">
+
+    <!-- DASHBOARD -->
+    <section class="view" id="view-dashboard">
+      <h1>Dashboard</h1>
+      <div class="cards" id="dash-cards"></div>
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Ventas últimos 14 días</h2>
+          <div id="dash-chart" class="barchart"></div>
+        </div>
+        <div class="panel">
+          <h2>⚠️ Stock bajo</h2>
+          <div id="dash-lowstock"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- POS -->
+    <section class="view hidden" id="view-pos">
+      <h1>Punto de venta</h1>
+      <div class="grid-pos">
+        <div class="panel">
+          <input type="search" id="pos-search" placeholder="Buscar figura por nombre, serie o código..." />
+          <div id="pos-products" class="product-grid"></div>
+        </div>
+        <div class="panel cart">
+          <h2>🛒 Carrito</h2>
+          <div id="cart-items" class="cart-items"></div>
+          <div class="cart-summary">
+            <div class="row"><span>Subtotal</span><b id="cart-subtotal">$0.00</b></div>
+            <label class="row small">Descuento <input type="number" id="cart-discount" value="0" min="0" step="0.01" /></label>
+            <label class="row small">Impuesto <input type="number" id="cart-tax" value="0" min="0" step="0.01" /></label>
+            <div class="row total"><span>Total</span><b id="cart-total">$0.00</b></div>
+            <label class="field">Método de pago
+              <select id="cart-method">
+                <option value="efectivo">Efectivo</option>
+                <option value="tarjeta">Tarjeta</option>
+                <option value="transferencia">Transferencia</option>
+              </select>
+            </label>
+            <label class="field">Cliente (opcional)
+              <input type="text" id="cart-customer" placeholder="Nombre del cliente" />
+            </label>
+            <button class="btn primary big" id="btn-checkout">Cobrar venta</button>
+            <button class="btn ghost" id="btn-clear-cart">Vaciar carrito</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INVENTORY -->
+    <section class="view hidden" id="view-inventory">
+      <div class="view-head">
+        <h1>Inventario</h1>
+        <button class="btn primary" id="btn-new-funko">+ Nueva figura</button>
+      </div>
+      <input type="search" id="inv-search" placeholder="Buscar..." />
+      <div class="table-wrap">
+        <table id="inv-table">
+          <thead>
+            <tr>
+              <th>Nombre</th><th>Serie</th><th>N°</th><th>Categoría</th>
+              <th class="num">Costo</th><th class="num">Precio</th><th class="num">Stock</th><th class="num">Mín</th><th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- MOVEMENTS -->
+    <section class="view hidden" id="view-movements">
+      <div class="view-head">
+        <h1>Entradas y salidas</h1>
+        <button class="btn primary" id="btn-new-movement">+ Registrar movimiento</button>
+      </div>
+      <div class="filters">
+        <select id="mov-filter-type">
+          <option value="">Todos los tipos</option>
+          <option value="entrada">Entradas</option>
+          <option value="salida">Salidas</option>
+          <option value="ajuste">Ajustes</option>
+          <option value="venta">Ventas</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table id="mov-table">
+          <thead>
+            <tr><th>Fecha</th><th>Figura</th><th>Tipo</th><th class="num">Cantidad</th><th class="num">Stock resultante</th><th>Motivo</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PREDICTIONS -->
+    <section class="view hidden" id="view-predictions">
+      <h1>Ventas y predicciones</h1>
+      <div class="cards" id="pred-cards"></div>
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Pronóstico de ingresos (próximos 7 días)</h2>
+          <div id="pred-forecast" class="barchart"></div>
+        </div>
+        <div class="panel">
+          <h2>🏆 Más vendidos (30 días)</h2>
+          <div id="pred-top"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>📦 Recomendación de reabastecimiento</h2>
+        <div class="table-wrap">
+          <table id="pred-demand">
+            <thead>
+              <tr><th>Figura</th><th class="num">Stock</th><th class="num">Ritmo/día</th><th class="num">Demanda (14d)</th><th class="num">Días de stock</th><th class="num">Comprar</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- LOGS -->
+    <section class="view hidden" id="view-logs">
+      <h1>Log de actividad</h1>
+      <div class="filters">
+        <select id="log-filter-level">
+          <option value="">Todos los niveles</option>
+          <option value="info">Info</option>
+          <option value="warn">Advertencia</option>
+          <option value="error">Error</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table id="log-table">
+          <thead>
+            <tr><th>Fecha</th><th>Nivel</th><th>Acción</th><th>Mensaje</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL FIGURA -->
+  <div class="modal hidden" id="modal-funko">
+    <div class="modal-box">
+      <h2 id="modal-funko-title">Nueva figura</h2>
+      <form id="form-funko">
+        <input type="hidden" id="f-id" />
+        <div class="form-grid">
+          <label class="field">Nombre* <input type="text" id="f-name" required /></label>
+          <label class="field">Serie / Franquicia <input type="text" id="f-series" /></label>
+          <label class="field">N° Funko Pop <input type="text" id="f-number" /></label>
+          <label class="field">Categoría <input type="text" id="f-category" /></label>
+          <label class="field">Código de barras <input type="text" id="f-barcode" /></label>
+          <label class="field">URL imagen <input type="text" id="f-image" /></label>
+          <label class="field">Costo (USD) <input type="number" id="f-cost" step="0.01" min="0" value="0" /></label>
+          <label class="field">
+            Precio (USD)
+            <div class="price-row">
+              <input type="number" id="f-price" step="0.01" min="0" value="0" />
+              <button type="button" class="btn ai" id="btn-ai-identify" title="Identificar personaje, origen, categoría y precio con Gemini">✨ Identificar con Gemini</button>
+            </div>
+          </label>
+          <label class="field">Stock inicial <input type="number" id="f-stock" min="0" value="0" /></label>
+          <label class="field">Stock mínimo <input type="number" id="f-minstock" min="0" value="0" /></label>
+        </div>
+        <div id="ai-result" class="ai-result hidden"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn ghost" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn primary">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL MOVIMIENTO -->
+  <div class="modal hidden" id="modal-movement">
+    <div class="modal-box">
+      <h2>Registrar movimiento</h2>
+      <form id="form-movement">
+        <label class="field">Figura
+          <select id="m-funko" required></select>
+        </label>
+        <label class="field">Tipo de movimiento
+          <select id="m-type">
+            <option value="entrada">Entrada (sumar stock)</option>
+            <option value="salida">Salida (restar stock)</option>
+            <option value="ajuste">Ajuste (fijar stock exacto)</option>
+          </select>
+        </label>
+        <label class="field" id="m-qty-label">Cantidad
+          <input type="number" id="m-quantity" min="0" value="1" required />
+        </label>
+        <label class="field">Costo unitario (opcional) <input type="number" id="m-cost" step="0.01" min="0" /></label>
+        <label class="field">Motivo <input type="text" id="m-reason" placeholder="Compra, merma, corrección..." /></label>
+        <div class="modal-actions">
+          <button type="button" class="btn ghost" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn primary">Registrar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

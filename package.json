@@ -1,0 +1,32 @@
+{
+  "name": "funkoapp-pos",
+  "version": "1.0.0",
+  "description": "POS de ventas de Funko Pop con inventario, entradas/salidas, log, estimacion de precios con Gemini y predicciones de ventas",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "db:init": "node src/init-db.js",
+    "seed": "node src/seed.js"
+  },
+  "keywords": [
+    "pos",
+    "funko",
+    "inventario",
+    "ventas",
+    "gemini",
+    "postgres",
+    "neon"
+  ],
+  "author": "",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.1.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2"
+  }
+}

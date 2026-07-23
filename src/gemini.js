@@ -1,0 +1,190 @@
+'use strict';
+
+/**
+ * Integración con Google Gemini para:
+ *   1. Identificar los datos de un Funko Pop (personaje, franquicia/origen, categoría, número).
+ *   2. Estimar su precio de mercado dentro de un rango configurable.
+ *
+ * Usa la REST API de Generative Language:
+ *   POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key=API_KEY
+ *
+ * La API key se toma de (en orden): el argumento apiKey -> process.env.GEMINI_API_KEY.
+ */
+
+const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+const PRICE_MIN = Number(process.env.PRICE_MIN || 5);
+const PRICE_MAX = Number(process.env.PRICE_MAX || 25);
+
+function clampPrice(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(PRICE_MAX, Math.max(PRICE_MIN, Math.round(n * 100) / 100));
+}
+
+/** Llama a Gemini con un prompt y devuelve el JSON parseado de la respuesta. */
+async function callGemini(prompt, { apiKey, model } = {}) {
+  const key = apiKey || process.env.GEMINI_API_KEY;
+  if (!key) {
+    const err = new Error('Falta la API key de Gemini. Configura GEMINI_API_KEY o envíala desde la interfaz.');
+    err.code = 'NO_API_KEY';
+    throw err;
+  }
+  const usedModel = model || DEFAULT_MODEL;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(usedModel)}:generateContent?key=${encodeURIComponent(key)}`;
+
+  const body = {
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+  };
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    const e = new Error(`No se pudo conectar con la API de Gemini: ${err.message}`);
+    e.code = 'NETWORK';
+    throw e;
+  }
+
+  const rawText = await response.text();
+
+  if (!response.ok) {
+    let msg = `Gemini respondió con error ${response.status}`;
+    try {
+      const parsed = JSON.parse(rawText);
+      if (parsed.error && parsed.error.message) msg += `: ${parsed.error.message}`;
+    } catch (_) { /* ignore */ }
+    const e = new Error(msg);
+    e.code = 'API_ERROR';
+    e.status = response.status;
+    throw e;
+  }
+
+  let data;
+  try { data = JSON.parse(rawText); } catch (_) { throw new Error('Respuesta de Gemini no es JSON válido.'); }
+
+  const textPart =
+    data && data.candidates && data.candidates[0] && data.candidates[0].content &&
+    data.candidates[0].content.parts && data.candidates[0].content.parts[0] &&
+    data.candidates[0].content.parts[0].text;
+
+  if (!textPart) throw new Error('Gemini no devolvió contenido utilizable.');
+
+  let result;
+  try {
+    result = JSON.parse(textPart);
+  } catch (_) {
+    const match = textPart.match(/\{[\s\S]*\}/);
+    if (match) result = JSON.parse(match[0]);
+    else throw new Error('No se pudo interpretar la respuesta JSON de Gemini.');
+  }
+
+  return { result, raw: textPart, model: usedModel };
+}
+
+function descriptorOf(funko) {
+  return [
+    funko.name ? `Nombre / texto: ${funko.name}` : null,
+    funko.series ? `Serie/Franquicia: ${funko.series}` : null,
+    funko.number ? `Número Funko Pop: ${funko.number}` : null,
+    funko.category ? `Categoría: ${funko.category}` : null,
+    funko.description ? `Detalles: ${funko.description}` : null,
+  ].filter(Boolean).join('\n');
+}
+
+/**
+ * Estima SOLO el precio de mercado de un Funko.
+ * @returns {Promise<{price, currency, confidence, reasoning, raw, model}>}
+ */
+async function estimatePrice(funko, options = {}) {
+  const prompt = `Eres un experto tasador de figuras Funko Pop en el mercado de coleccionistas.
+Estima el precio de venta al público (en USD) de la siguiente figura basándote en el precio real de mercado (eBay, tiendas de coleccionismo, PopPriceGuide y similares).
+
+${descriptorOf(funko)}
+
+Reglas estrictas:
+- El precio debe estar OBLIGATORIAMENTE entre $${PRICE_MIN} y $${PRICE_MAX} USD. Si el valor real de mercado es mayor o menor, ajústalo al límite más cercano dentro de ese rango.
+- Considera rareza, exclusividad (Chase, exclusivos de tienda, vaulted) y estado nuevo en caja.
+- Responde ÚNICAMENTE con un objeto JSON válido, sin texto adicional ni markdown.
+
+Formato JSON:
+{
+  "price": <número entre ${PRICE_MIN} y ${PRICE_MAX}>,
+  "currency": "USD",
+  "confidence": "alta" | "media" | "baja",
+  "reasoning": "<explicación breve en español, máximo 240 caracteres>"
+}`;
+
+  const { result, raw, model } = await callGemini(prompt, options);
+  const price = clampPrice(result.price);
+  if (price == null) throw new Error('Gemini no devolvió un precio numérico válido.');
+
+  return {
+    price,
+    currency: result.currency || 'USD',
+    confidence: result.confidence || 'media',
+    reasoning: result.reasoning || '',
+    model,
+    raw,
+  };
+}
+
+/**
+ * Identifica los datos de un Funko a partir de lo que el usuario haya escrito
+ * (al menos un nombre o descripción) y además estima el precio.
+ *
+ * @returns {Promise<{name, character, series, category, number, price, currency, confidence, reasoning, raw, model}>}
+ */
+async function identifyFunko(funko, options = {}) {
+  const prompt = `Eres un experto en figuras Funko Pop. A partir de la información parcial que te doy, IDENTIFICA la figura y complétala.
+
+Información disponible:
+${descriptorOf(funko)}
+
+Debes deducir e informar:
+- El personaje / nombre oficial de la figura.
+- La franquicia u origen (serie, película, videojuego, anime, etc.) de dónde proviene el personaje.
+- La categoría general (por ejemplo: Heroes, Anime, Sci-Fi, Películas, Videojuegos, Música, Deportes, TV, Animación).
+- El número del Funko Pop dentro de su línea, si lo conoces (si no, deja "").
+- El precio estimado de mercado en USD.
+
+Reglas estrictas:
+- El precio debe estar OBLIGATORIAMENTE entre $${PRICE_MIN} y $${PRICE_MAX} USD (ajústalo al límite más cercano si el real cae fuera).
+- Si no estás seguro de un campo, haz tu mejor estimación y refléjalo en "confidence".
+- Responde ÚNICAMENTE con un objeto JSON válido, sin texto adicional ni markdown.
+
+Formato JSON:
+{
+  "name": "<nombre/personaje oficial>",
+  "series": "<franquicia u origen>",
+  "category": "<categoría>",
+  "number": "<número o cadena vacía>",
+  "price": <número entre ${PRICE_MIN} y ${PRICE_MAX}>,
+  "currency": "USD",
+  "confidence": "alta" | "media" | "baja",
+  "reasoning": "<explicación breve en español, máximo 240 caracteres>"
+}`;
+
+  const { result, raw, model } = await callGemini(prompt, options);
+  const price = clampPrice(result.price);
+
+  return {
+    name: result.name || funko.name || '',
+    character: result.name || funko.name || '',
+    series: result.series || funko.series || '',
+    category: result.category || funko.category || '',
+    number: result.number != null ? String(result.number) : (funko.number || ''),
+    price: price != null ? price : null,
+    currency: result.currency || 'USD',
+    confidence: result.confidence || 'media',
+    reasoning: result.reasoning || '',
+    model,
+    raw,
+  };
+}
+
+module.exports = { estimatePrice, identifyFunko, clampPrice, DEFAULT_MODEL, PRICE_MIN, PRICE_MAX };
