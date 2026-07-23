@@ -53,18 +53,20 @@ router.post('/price', async (req, res) => {
   }
 });
 
-// POST /api/ai/identify   { name, series?, number?, category?, description?, apiKey?, model? }
-// Identifica personaje, franquicia/origen, categoría, número y precio.
+// POST /api/ai/identify   { name?, series?, number?, category?, description?, image?, apiKey?, model? }
+// Identifica personaje, franquicia/origen, categoría, número y precio (desde texto y/o foto).
 router.post('/identify', async (req, res) => {
   const b = req.body || {};
-  if ((!b.name || !String(b.name).trim()) && (!b.description || !String(b.description).trim())) {
-    return res.status(400).json({ error: 'Escribe al menos el nombre o una descripción de la figura' });
+  const image = parseImage(b.image);
+  const hasText = (b.name && String(b.name).trim()) || (b.description && String(b.description).trim());
+  if (!hasText && !image) {
+    return res.status(400).json({ error: 'Escribe al menos el nombre/descripción, o toma una foto de la figura' });
   }
 
   try {
     const result = await identifyFunko(
       { name: b.name, series: b.series, number: b.number, category: b.category, description: b.description },
-      { apiKey: b.apiKey, model: b.model }
+      { apiKey: b.apiKey, model: b.model, image }
     );
 
     await log({
@@ -84,5 +86,17 @@ router.post('/identify', async (req, res) => {
     res.status(status).json({ error: err.message });
   }
 });
+
+/** Convierte un data URI (data:image/jpeg;base64,...) en { data, mimeType }. */
+function parseImage(value) {
+  if (!value || typeof value !== 'string') return null;
+  const m = value.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (m) return { mimeType: m[1], data: m[2] };
+  // Si viene solo base64 sin encabezado, asumimos JPEG.
+  if (/^[A-Za-z0-9+/=\s]+$/.test(value) && value.length > 100) {
+    return { mimeType: 'image/jpeg', data: value.replace(/\s+/g, '') };
+  }
+  return null;
+}
 
 module.exports = router;

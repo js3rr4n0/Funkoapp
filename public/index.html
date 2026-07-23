@@ -84,7 +84,7 @@
         <table id="inv-table">
           <thead>
             <tr>
-              <th>Nombre</th><th>Serie</th><th>N°</th><th>Categoría</th>
+              <th>Foto</th><th>Nombre</th><th>Serie</th><th>N°</th><th>Categoría</th>
               <th class="num">Costo</th><th class="num">Precio</th><th class="num">Stock</th><th class="num">Mín</th><th></th>
             </tr>
           </thead>
@@ -174,13 +174,30 @@
       <h2 id="modal-funko-title">Nueva figura</h2>
       <form id="form-funko">
         <input type="hidden" id="f-id" />
+
+        <!-- Captura / carga de foto -->
+        <div class="photo-block">
+          <div class="photo-preview-wrap">
+            <img id="f-photo-preview" class="photo-preview hidden" alt="Foto de la figura" />
+            <div id="f-photo-placeholder" class="photo-placeholder">📷<span>Sin foto</span></div>
+          </div>
+          <div class="photo-actions">
+            <label class="btn small photo-btn">
+              📷 Tomar / subir foto
+              <input type="file" accept="image/*" capture="environment" id="f-photo" hidden />
+            </label>
+            <button type="button" class="btn ai small" id="btn-ai-photo" title="Identificar la figura a partir de la foto">✨ Identificar con foto</button>
+            <button type="button" class="btn small danger hidden" id="btn-remove-photo">Quitar</button>
+          </div>
+        </div>
+
         <div class="form-grid">
           <label class="field">Nombre* <input type="text" id="f-name" required /></label>
           <label class="field">Serie / Franquicia <input type="text" id="f-series" /></label>
           <label class="field">N° Funko Pop <input type="text" id="f-number" /></label>
           <label class="field">Categoría <input type="text" id="f-category" /></label>
           <label class="field">Código de barras <input type="text" id="f-barcode" /></label>
-          <label class="field">URL imagen <input type="text" id="f-image" /></label>
+          <label class="field">URL imagen (opcional) <input type="text" id="f-image" placeholder="o usa la foto de arriba" /></label>
           <label class="field">Costo (USD) <input type="number" id="f-cost" step="0.01" min="0" value="0" /></label>
           <label class="field">
             Precio (USD)

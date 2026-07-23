@@ -87,6 +87,7 @@ async function refreshPosProducts() {
   $('#pos-products').innerHTML = posProducts.map((f) => `
     <div class="product ${f.stock <= 0 ? 'out' : ''}" data-id="${f.id}">
       <span class="p-stock">stock ${f.stock}</span>
+      ${f.image_url ? `<img class="p-thumb" src="${esc(f.image_url)}" alt="">` : ''}
       <div class="p-name">${esc(f.name)}</div>
       <div class="p-series">${esc(f.series || '')}</div>
       <div class="p-price">${money(f.price)}</div>
@@ -163,6 +164,7 @@ async function loadInventory() {
   const tb = $('#inv-table tbody');
   tb.innerHTML = funkos.map((f) => `
     <tr>
+      <td>${f.image_url ? `<img class="inv-thumb" src="${esc(f.image_url)}" alt="">` : '<span class="inv-thumb-empty">📦</span>'}</td>
       <td>${esc(f.name)}</td><td>${esc(f.series || '')}</td><td>${esc(f.number || '')}</td><td>${esc(f.category || '')}</td>
       <td class="num">${money(f.cost)}</td><td class="num">${money(f.price)}</td>
       <td class="num">${f.stock <= f.min_stock ? `<span class="badge risk">${f.stock}</span>` : f.stock}</td>
@@ -171,7 +173,7 @@ async function loadInventory() {
         <button class="btn small" data-edit="${f.id}">Editar</button>
         <button class="btn small danger" data-del="${f.id}">Baja</button>
       </td>
-    </tr>`).join('') || '<tr><td colspan="9" class="empty">Sin figuras registradas</td></tr>';
+    </tr>`).join('') || '<tr><td colspan="10" class="empty">Sin figuras registradas</td></tr>';
 
   $$('[data-edit]', tb).forEach((b) => b.addEventListener('click', () => openFunkoModal(funkos.find((f) => f.id == b.dataset.edit))));
   $$('[data-del]', tb).forEach((b) => b.addEventListener('click', async () => {
@@ -183,6 +185,56 @@ async function loadInventory() {
 $('#inv-search').addEventListener('input', debounce(loadInventory, 300));
 
 /* Modal figura */
+let currentPhoto = null; // data URI de la foto (comprimida) o URL existente
+
+function setPhotoPreview(src) {
+  currentPhoto = src || null;
+  const img = $('#f-photo-preview');
+  const ph = $('#f-photo-placeholder');
+  const rm = $('#btn-remove-photo');
+  if (src) {
+    img.src = src; img.classList.remove('hidden');
+    ph.classList.add('hidden'); rm.classList.remove('hidden');
+  } else {
+    img.src = ''; img.classList.add('hidden');
+    ph.classList.remove('hidden'); rm.classList.add('hidden');
+  }
+}
+
+// Comprime una imagen a JPEG (máx 800px de lado) para no saturar la BD ni el envío.
+function compressImage(file, maxSize = 800, quality = 0.7) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > height && width > maxSize) { height = Math.round(height * maxSize / width); width = maxSize; }
+        else if (height >= width && height > maxSize) { width = Math.round(width * maxSize / height); height = maxSize; }
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => reject(new Error('No se pudo procesar la imagen'));
+      img.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
+    reader.readAsDataURL(file);
+  });
+}
+
+$('#f-photo').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  try {
+    const dataUri = await compressImage(file);
+    setPhotoPreview(dataUri);
+  } catch (err) { toast(err.message, 'error'); }
+  finally { e.target.value = ''; }
+});
+$('#btn-remove-photo').addEventListener('click', () => { setPhotoPreview(null); $('#f-image').value = ''; });
+
 function openFunkoModal(funko) {
   $('#modal-funko-title').textContent = funko ? 'Editar figura' : 'Nueva figura';
   $('#f-id').value = funko?.id || '';
@@ -191,7 +243,7 @@ function openFunkoModal(funko) {
   $('#f-number').value = funko?.number || '';
   $('#f-category').value = funko?.category || '';
   $('#f-barcode').value = funko?.barcode || '';
-  $('#f-image').value = funko?.image_url || '';
+  $('#f-image').value = (funko?.image_url && !funko.image_url.startsWith('data:')) ? funko.image_url : '';
   $('#f-cost').value = funko?.cost ?? 0;
   $('#f-price').value = funko?.price ?? 0;
   $('#f-stock').value = funko?.stock ?? 0;
@@ -199,6 +251,7 @@ function openFunkoModal(funko) {
   $('#f-stock').disabled = false;
   // El campo de stock es editable siempre; al editar, cambiarlo registra un ajuste.
   $('#f-stock').closest('.field').firstChild.textContent = funko ? 'Stock actual (al cambiarlo se registra un ajuste) ' : 'Stock inicial ';
+  setPhotoPreview(funko?.image_url || null);
   $('#ai-result').classList.add('hidden');
   $('#modal-funko').classList.remove('hidden');
 }
@@ -207,9 +260,11 @@ $('#btn-new-funko').addEventListener('click', () => openFunkoModal(null));
 $('#form-funko').addEventListener('submit', async (e) => {
   e.preventDefault();
   const id = $('#f-id').value;
+  // La foto (data URI) tiene prioridad; si no hay foto se usa la URL escrita.
+  const image_url = currentPhoto || $('#f-image').value || null;
   const body = {
     name: $('#f-name').value, series: $('#f-series').value, number: $('#f-number').value,
-    category: $('#f-category').value, barcode: $('#f-barcode').value, image_url: $('#f-image').value,
+    category: $('#f-category').value, barcode: $('#f-barcode').value, image_url,
     cost: Number($('#f-cost').value), price: Number($('#f-price').value),
     stock: Number($('#f-stock').value), min_stock: Number($('#f-minstock').value),
   };
@@ -221,36 +276,41 @@ $('#form-funko').addEventListener('submit', async (e) => {
   } catch (e) { toast(e.message, 'error'); }
 });
 
-/* Identificación con Gemini: personaje, franquicia/origen, categoría, número y precio */
-$('#btn-ai-identify').addEventListener('click', async () => {
+/* Identificación con Gemini (por texto y/o foto) */
+function applyIdentifyResult(r) {
+  if (r.name) $('#f-name').value = r.name;
+  if (r.series) $('#f-series').value = r.series;
+  if (r.category) $('#f-category').value = r.category;
+  if (r.number) $('#f-number').value = r.number;
+  if (r.price != null) $('#f-price').value = r.price;
+  const box = $('#ai-result');
+  box.innerHTML = `
+    <div class="ai-price">${r.price != null ? money(r.price) : '—'} <small style="color:var(--muted)">(confianza: ${esc(r.confidence)})</small></div>
+    <div style="margin-top:6px"><b>${esc(r.name || '')}</b>${r.number ? ' · #' + esc(r.number) : ''}</div>
+    <div>📺 Origen: ${esc(r.series || '—')} &nbsp;·&nbsp; 🏷️ ${esc(r.category || '—')}</div>
+    <div style="margin-top:6px;color:var(--muted)">${esc(r.reasoning || '')}</div>
+    <small style="color:var(--muted)">Modelo: ${esc(r.model)}</small>`;
+  box.classList.remove('hidden');
+}
+
+async function runIdentify(btn, useImage) {
   const name = $('#f-name').value.trim();
-  if (!name) return toast('Escribe primero el nombre o una descripción de la figura', 'error');
-  const btn = $('#btn-ai-identify');
+  if (useImage && !currentPhoto) return toast('Primero toma o sube una foto', 'error');
+  if (!useImage && !name) return toast('Escribe primero el nombre o una descripción de la figura', 'error');
   const original = btn.textContent;
   btn.disabled = true; btn.textContent = '⏳ Identificando...';
   try {
-    const r = await api('/ai/identify', { method: 'POST', body: {
-      name, series: $('#f-series').value, number: $('#f-number').value, category: $('#f-category').value,
-    }});
-    // Autocompleta los campos deducidos por Gemini.
-    if (r.name) $('#f-name').value = r.name;
-    if (r.series) $('#f-series').value = r.series;
-    if (r.category) $('#f-category').value = r.category;
-    if (r.number) $('#f-number').value = r.number;
-    if (r.price != null) $('#f-price').value = r.price;
-
-    const box = $('#ai-result');
-    box.innerHTML = `
-      <div class="ai-price">${r.price != null ? money(r.price) : '—'} <small style="color:var(--muted)">(confianza: ${esc(r.confidence)})</small></div>
-      <div style="margin-top:6px"><b>${esc(r.name || '')}</b>${r.number ? ' · #' + esc(r.number) : ''}</div>
-      <div>📺 Origen: ${esc(r.series || '—')} &nbsp;·&nbsp; 🏷️ ${esc(r.category || '—')}</div>
-      <div style="margin-top:6px;color:var(--muted)">${esc(r.reasoning || '')}</div>
-      <small style="color:var(--muted)">Modelo: ${esc(r.model)}</small>`;
-    box.classList.remove('hidden');
+    const body = { name, series: $('#f-series').value, number: $('#f-number').value, category: $('#f-category').value };
+    if (currentPhoto && currentPhoto.startsWith('data:')) body.image = currentPhoto;
+    const r = await api('/ai/identify', { method: 'POST', body });
+    applyIdentifyResult(r);
     toast('Figura identificada por Gemini', 'ok');
   } catch (e) { toast('Gemini: ' + e.message, 'error'); }
   finally { btn.disabled = false; btn.textContent = original; }
-});
+}
+
+$('#btn-ai-identify').addEventListener('click', (e) => runIdentify(e.currentTarget, false));
+$('#btn-ai-photo').addEventListener('click', (e) => runIdentify(e.currentTarget, true));
 
 /* ============ Movimientos ============ */
 async function loadMovements() {

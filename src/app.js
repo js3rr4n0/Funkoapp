@@ -7,7 +7,7 @@ const { query } = require('./db');
 const { log } = require('./logger');
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '8mb' }));
 
 // Health / diagnóstico. Va ANTES del middleware de esquema para poder
 // diagnosticar problemas de configuración sin depender de la base de datos.

@@ -21,8 +21,15 @@ function clampPrice(value) {
   return Math.min(PRICE_MAX, Math.max(PRICE_MIN, Math.round(n * 100) / 100));
 }
 
-/** Llama a Gemini con un prompt y devuelve el JSON parseado de la respuesta. */
-async function callGemini(prompt, { apiKey, model } = {}) {
+/**
+ * Llama a Gemini con un prompt (y opcionalmente una imagen) y devuelve el JSON parseado.
+ * @param {string} prompt
+ * @param {Object} [opts]
+ * @param {string} [opts.apiKey]
+ * @param {string} [opts.model]
+ * @param {{data:string, mimeType:string}} [opts.image] - imagen en base64 (sin prefijo data:)
+ */
+async function callGemini(prompt, { apiKey, model, image } = {}) {
   const key = apiKey || process.env.GEMINI_API_KEY;
   if (!key) {
     const err = new Error('Falta la API key de Gemini. Configura GEMINI_API_KEY o envíala desde la interfaz.');
@@ -32,8 +39,13 @@ async function callGemini(prompt, { apiKey, model } = {}) {
   const usedModel = model || DEFAULT_MODEL;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(usedModel)}:generateContent?key=${encodeURIComponent(key)}`;
 
+  const parts = [{ text: prompt }];
+  if (image && image.data) {
+    parts.push({ inlineData: { mimeType: image.mimeType || 'image/jpeg', data: image.data } });
+  }
+
   const body = {
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    contents: [{ role: 'user', parts }],
     generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
   };
 
@@ -140,10 +152,13 @@ Formato JSON:
  * @returns {Promise<{name, character, series, category, number, price, currency, confidence, reasoning, raw, model}>}
  */
 async function identifyFunko(funko, options = {}) {
-  const prompt = `Eres un experto en figuras Funko Pop. A partir de la información parcial que te doy, IDENTIFICA la figura y complétala.
+  const hasImage = Boolean(options.image && options.image.data);
+  const prompt = `Eres un experto en figuras Funko Pop. ${hasImage
+    ? 'Se adjunta una FOTO de la figura: básate PRINCIPALMENTE en la imagen para identificarla (personaje, franquicia, número visible en la caja, etc.).'
+    : 'A partir de la información parcial que te doy, IDENTIFICA la figura y complétala.'}
 
 Información disponible:
-${descriptorOf(funko)}
+${descriptorOf(funko) || '(sin texto, usa la imagen)'}
 
 Debes deducir e informar:
 - El personaje / nombre oficial de la figura.
