@@ -49,6 +49,7 @@ h2 { font-size: 16px; margin: 0 0 14px; color: var(--text); }
 .view.hidden { display: none; }
 .view-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
 .view-head h1 { margin: 0; }
+.head-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
 /* Cards */
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px,1fr)); gap: 14px; margin-bottom: 22px; }

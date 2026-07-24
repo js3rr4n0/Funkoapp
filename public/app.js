@@ -257,6 +257,31 @@ function openFunkoModal(funko) {
 }
 $('#btn-new-funko').addEventListener('click', () => openFunkoModal(null));
 
+/* Descargar todas las fotos en un ZIP */
+$('#btn-download-images').addEventListener('click', async () => {
+  const btn = $('#btn-download-images');
+  const original = btn.textContent;
+  btn.disabled = true; btn.textContent = '⏳ Generando ZIP...';
+  try {
+    const res = await fetch('/api/export/images.zip');
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Error ${res.status}`);
+    }
+    const blob = await res.blob();
+    const dispo = res.headers.get('Content-Disposition') || '';
+    const m = dispo.match(/filename="([^"]+)"/);
+    const filename = m ? m[1] : 'funkos-imagenes.zip';
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+    toast('ZIP descargado', 'ok');
+  } catch (e) { toast(e.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = original; }
+});
+
 $('#form-funko').addEventListener('submit', async (e) => {
   e.preventDefault();
   const id = $('#f-id').value;

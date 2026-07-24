@@ -43,6 +43,7 @@ app.use('/api/sales', require('./routes/sales'));
 app.use('/api/logs', require('./routes/logs'));
 app.use('/api/ai', require('./routes/ai'));
 app.use('/api/stats', require('./routes/stats'));
+app.use('/api/export', require('./routes/export'));
 
 // Frontend estático (para desarrollo local; en Vercel lo sirve la plataforma).
 app.use(express.static(path.join(__dirname, '..', 'public')));
